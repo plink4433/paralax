@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Outdoor Camp Depth Scene</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+        font-family: Georgia, "Times New Roman", serif;
+      }
+
+      body {
+        cursor: default;
+      }
+
+      #scene-frame {
+        position: fixed;
+        left: 0;
+        top: 0;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 50% 0%, rgba(98, 124, 110, 0.2), transparent 55%),
+          linear-gradient(180deg, #253129 0%, #141612 100%);
+      }
+
+      canvas {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      #status {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: rgba(6, 8, 7, 0.86);
+        color: #d8c7a5;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        font-size: 14px;
+        pointer-events: none;
+        transition: opacity 220ms ease;
+        z-index: 10;
+      }
+
+      #status.hidden {
+        opacity: 0;
+      }
+
+      #hint {
+        position: fixed;
+        left: 18px;
+        bottom: 14px;
+        padding: 8px 10px;
+        border: 1px solid rgba(228, 208, 167, 0.18);
+        background: rgba(10, 12, 10, 0.58);
+        color: rgba(234, 223, 197, 0.76);
+        font-size: 12px;
+        line-height: 1.4;
+        pointer-events: none;
+        backdrop-filter: blur(6px);
+        z-index: 8;
+      }
+
+      #controls {
+        position: fixed;
+        top: 18px;
+        right: 18px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 10px;
+        max-width: 460px;
+        z-index: 9;
+      }
+
+      .camera-btn {
+        appearance: none;
+        border: 1px solid rgba(226, 209, 167, 0.24);
+        background: rgba(12, 15, 12, 0.68);
+        color: rgba(240, 229, 202, 0.92);
+        padding: 10px 14px;
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        cursor: pointer;
+        transition:
+          background 140ms ease,
+          border-color 140ms ease,
+          transform 140ms ease;
+        backdrop-filter: blur(6px);
+      }
+
+      .camera-btn:hover {
+        background: rgba(26, 31, 25, 0.86);
+        border-color: rgba(239, 220, 171, 0.42);
+        transform: translateY(-1px);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="scene-frame"></div>
+    <div id="controls">
+      <button class="camera-btn" id="btn-left" type="button">Вид слева</button>
+      <button class="camera-btn" id="btn-right" type="button">Вид справа</button>
+      <button class="camera-btn" id="btn-far" type="button">Вдаль</button>
+      <button class="camera-btn" id="btn-approach" type="button">Приблизиться</button>
+      <button class="camera-btn" id="btn-center" type="button">В центр</button>
+    </div>
+    <div id="status">Loading outdoor depth scene...</div>
+    <div id="hint">Figma layer stack rebuilt in Pixi. Move the mouse to bias the view, press F for fullscreen.</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/pixi.js@7.4.3/dist/pixi.min.js"></script>
+    <script>
+      const SCENE_CONFIG = {
+        source: {
+          width: 1920,
+          height: 1080,
+        },
+        presentation: {
+          aspectRatio: 16 / 9,
+        },
+        motion: {
+          cycleSec: 22,
+          settleMs: 1400,
+          mouseBlend: 0.018,
+          baseSwayX: 2.4,
+          baseSwayY: 1.05,
+          zoomAmplitude: 0.012,
+          angleYawAmplitude: 0.2,
+          anglePitchAmplitude: 0.08,
+          cameraApproachZoom: 1.06,
+          centerFlyZoom: 1.14,
+          sideViewZoom: 1.05,
+          farFlyZoom: 1.18,
+          farFadeAlpha: 1,
+          farTargetX: 960,
+          farTargetY: 315,
+          leftTargetX: 760,
+          rightTargetX: 1160,
+          centerTargetX: 960,
+          centerTargetY: 705,
+        },
+        layers: [
+          {
+            id: "sky",
+            src: "./assets/figma_outdoor/image 1.png",
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 293,
+            depth: 0.02,
+            driftX: 0.35,
+            driftY: 0.18,
+            zoom: 0.08,
+          },
+          {
+            id: "forest",
+            src: "./assets/figma_outdoor/15 1.png",
+            x: 0,
+            y: -2,
+            width: 1920,
+            height: 598,
+            depth: 0.08,
+            driftX: 0.55,
+            driftY: 0.22,
+            zoom: 0.12,
+          },
+          {
+            id: "ground",
+            src: "./assets/figma_outdoor/14 1.png",
+            x: -15,
+            y: 534,
+            width: 1935,
+            height: 560,
+            depth: 0.16,
+            driftX: 0.75,
+            driftY: 0.26,
+            zoom: 0.16,
+          },
+          {
+            id: "left_stand",
+            src: "./assets/figma_outdoor/12 1.png",
+            x: -15,
+            y: 153,
+            width: 453,
+            height: 644,
+            depth: 0.42,
+            driftX: 1.12,
+            driftY: 0.42,
+            zoom: 0.2,
+          },
+          {
+            id: "right_stand",
+            src: "./assets/figma_outdoor/10 1.png",
+            x: 1498,
+            y: 196,
+            width: 422,
+            height: 618,
+            depth: 0.42,
+            driftX: 1.12,
+            driftY: 0.42,
+            zoom: 0.2,
+          },
+          {
+            id: "center_stage",
+            src: "./assets/figma_outdoor/11 1.png",
+            x: 432,
+            y: 347,
+            width: 420,
+            height: 295,
+            depth: 0.34,
+            driftX: 0.98,
+            driftY: 0.34,
+            zoom: 0.18,
+          },
+          {
+            id: "right_banner",
+            src: "./assets/figma_outdoor/09 1.png",
+            x: 1067,
+            y: 328,
+            width: 439,
+            height: 328,
+            depth: 0.3,
+            driftX: 0.92,
+            driftY: 0.3,
+            zoom: 0.15,
+          },
+          {
+            id: "left_goal",
+            src: "./assets/figma_outdoor/06 1.png",
+            x: 271,
+            y: 515,
+            width: 386,
+            height: 299,
+            depth: 0.55,
+            driftX: 1.28,
+            driftY: 0.5,
+            zoom: 0.26,
+          },
+          {
+            id: "right_goal",
+            src: "./assets/figma_outdoor/07 1.png",
+            x: 1261,
+            y: 585,
+            width: 361,
+            height: 277,
+            depth: 0.56,
+            driftX: 1.3,
+            driftY: 0.52,
+            zoom: 0.26,
+          },
+          {
+            id: "avatar1",
+            src: "./assets/figma_outdoor/avatar1 1.png",
+            x: 657,
+            y: 540,
+            width: 198,
+            height: 205,
+            depth: 0.62,
+            driftX: 1.4,
+            driftY: 0.56,
+            zoom: 0.3,
+          },
+          {
+            id: "avatar3",
+            src: "./assets/figma_outdoor/avatar3 1.png",
+            x: 1047,
+            y: 545,
+            width: 152,
+            height: 137,
+            depth: 0.58,
+            driftX: 1.36,
+            driftY: 0.5,
+            zoom: 0.28,
+          },
+          {
+            id: "ball_racket",
+            src: "./assets/figma_outdoor/02 1.png",
+            x: 629,
+            y: 665,
+            width: 288,
+            height: 172,
+            depth: 0.7,
+            driftX: 1.58,
+            driftY: 0.62,
+            zoom: 0.34,
+          },
+          {
+            id: "avatar2",
+            src: "./assets/figma_outdoor/avatar2 1.png",
+            x: 870,
+            y: 621,
+            width: 177,
+            height: 260,
+            depth: 0.76,
+            driftX: 1.7,
+            driftY: 0.68,
+            zoom: 0.38,
+          },
+          {
+            id: "barrel",
+            src: "./assets/figma_outdoor/03 1.png",
+            x: 936,
+            y: 784,
+            width: 223,
+            height: 189,
+            depth: 0.84,
+            driftX: 1.88,
+            driftY: 0.74,
+            zoom: 0.44,
+          },
+          {
+            id: "tires",
+            src: "./assets/figma_outdoor/04 1.png",
+            x: 1130,
+            y: 797,
+            width: 314,
+            height: 129,
+            depth: 0.86,
+            driftX: 1.92,
+            driftY: 0.76,
+            zoom: 0.44,
+          },
+          {
+            id: "left_rail",
+            src: "./assets/figma_outdoor/05 1.png",
+            x: 0,
+            y: 823,
+            width: 889,
+            height: 257,
+            depth: 0.98,
+            driftX: 2.15,
+            driftY: 0.84,
+            zoom: 0.5,
+          },
+          {
+            id: "right_rail",
+            src: "./assets/figma_outdoor/08 1.png",
+            x: 1080,
+            y: 879,
+            width: 851,
+            height: 201,
+            depth: 1.02,
+            driftX: 2.22,
+            driftY: 0.88,
+            zoom: 0.52,
+          },
+        ],
+        fx: {
+          hazeAlpha: 0,
+          dustCount: 26,
+          vignetteAlpha: 0.34,
+        },
+      };
+
+      const initialFrame = computeContainFrame(
+        window.innerWidth,
+        window.innerHeight,
+        SCENE_CONFIG.presentation.aspectRatio
+      );
+
+      const state = {
+        viewport: {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        },
+        frame: {
+          left: initialFrame.left,
+          top: initialFrame.top,
+          width: initialFrame.width,
+          height: initialFrame.height,
+        },
+        mouse: {
+          x: initialFrame.width * 0.5,
+          y: initialFrame.height * 0.5,
+          centeredX: 0,
+          centeredY: 0,
+        },
+        lastPointerMove: performance.now(),
+        mouseInfluence: 0,
+        elapsed: 0,
+        lastFrameMs: performance.now(),
+        loading: true,
+        motion: {
+          x: 0,
+          y: 0,
+          zoom: 0,
+          yaw: 0,
+          pitch: 0,
+          overrideX: null,
+          overrideY: null,
+          overrideZoom: null,
+          enabled: true,
+          strength: 1,
+        },
+        cameraView: {
+          x: SCENE_CONFIG.source.width * 0.5,
+          y: SCENE_CONFIG.source.height * 0.5,
+          zoom: 1,
+          targetX: SCENE_CONFIG.source.width * 0.5,
+          targetY: SCENE_CONFIG.source.height * 0.5,
+          targetZoom: 1,
+        },
+        angleView: {
+          x: SCENE_CONFIG.source.width * 0.5,
+          y: SCENE_CONFIG.source.height * 0.5,
+          targetX: SCENE_CONFIG.source.width * 0.5,
+          targetY: SCENE_CONFIG.source.height * 0.5,
+        },
+        fade: {
+          alpha: 0,
+          targetAlpha: 0,
+        },
+      };
+
+      const runtime = {
+        frameEl: document.getElementById("scene-frame"),
+        statusEl: document.getElementById("status"),
+        hintEl: document.getElementById("hint"),
+        controlsEl: document.getElementById("controls"),
+        leftBtn: document.getElementById("btn-left"),
+        rightBtn: document.getElementById("btn-right"),
+        farBtn: document.getElementById("btn-far"),
+        approachBtn: document.getElementById("btn-approach"),
+        centerBtn: document.getElementById("btn-center"),
+        app: null,
+        sceneRoot: null,
+        fxRoot: null,
+        hazeSprite: null,
+        vignetteSprite: null,
+        fadeSprite: null,
+        dustSprites: [],
+        layers: [],
+        frameScale: 1,
+        frameHandle: 0,
+      };
+
+      init().catch((error) => {
+        console.error(error);
+        runtime.statusEl.textContent = "Failed to load outdoor depth scene";
+      });
+
+      async function init() {
+        createPixiApp();
+        await loadScene();
+        layoutScene();
+        bindInput();
+
+        state.loading = false;
+        runtime.statusEl.classList.add("hidden");
+        setTimeout(() => runtime.statusEl.remove(), 260);
+        runtime.frameHandle = requestAnimationFrame(frameLoop);
+      }
+
+      function createPixiApp() {
+        const app = new PIXI.Application({
+          width: state.frame.width,
+          height: state.frame.height,
+          antialias: true,
+          autoDensity: true,
+          backgroundAlpha: 0,
+          preserveDrawingBuffer: true,
+          resolution: Math.min(window.devicePixelRatio || 1, 2),
+        });
+        app.stop();
+        runtime.frameEl.appendChild(app.view);
+        runtime.app = app;
+
+        runtime.sceneRoot = new PIXI.Container();
+        runtime.fxRoot = new PIXI.Container();
+        app.stage.addChild(runtime.sceneRoot);
+        app.stage.addChild(runtime.fxRoot);
+      }
+
+      async function loadScene() {
+        const textures = await PIXI.Assets.load(SCENE_CONFIG.layers.map((layer) => layer.src));
+        for (const layerConfig of SCENE_CONFIG.layers) {
+          const texture = textures[layerConfig.src];
+          const wrapper = new PIXI.Container();
+          const sprite = new PIXI.Sprite(texture);
+          wrapper.baseDepth = layerConfig.depth;
+          wrapper.depthConfig = layerConfig;
+
+          sprite.anchor.set(0.5);
+          sprite.width = layerConfig.width;
+          sprite.height = layerConfig.height;
+          sprite.position.set(0, 0);
+          wrapper.addChild(sprite);
+          runtime.sceneRoot.addChild(wrapper);
+          runtime.layers.push({ config: layerConfig, wrapper, sprite });
+        }
+
+        createFx();
+      }
+
+      function createFx() {
+        runtime.hazeSprite = new PIXI.Sprite(PIXI.Texture.WHITE);
+        runtime.hazeSprite.tint = 0xbfcbb2;
+        runtime.hazeSprite.alpha = SCENE_CONFIG.fx.hazeAlpha;
+        runtime.hazeSprite.blendMode = PIXI.BLEND_MODES.SCREEN;
+        runtime.fxRoot.addChild(runtime.hazeSprite);
+
+        runtime.vignetteSprite = new PIXI.Sprite(PIXI.Texture.WHITE);
+        runtime.fxRoot.addChild(runtime.vignetteSprite);
+
+        runtime.fadeSprite = new PIXI.Sprite(PIXI.Texture.WHITE);
+        runtime.fadeSprite.tint = 0x000000;
+        runtime.fadeSprite.alpha = 0;
+        runtime.fxRoot.addChild(runtime.fadeSprite);
+
+        const dustTexture = createDustTexture();
+        for (let index = 0; index < SCENE_CONFIG.fx.dustCount; index += 1) {
+          const dust = new PIXI.Sprite(dustTexture);
+          dust.anchor.set(0.5);
+          resetDust(dust, true);
+          runtime.fxRoot.addChild(dust);
+          runtime.dustSprites.push(dust);
+        }
+      }
+
+      function bindInput() {
+        window.addEventListener("pointermove", (event) => {
+          state.mouse.x = PIXI.utils.clamp(event.clientX - state.frame.left, 0, state.frame.width);
+          state.mouse.y = PIXI.utils.clamp(event.clientY - state.frame.top, 0, state.frame.height);
+          state.lastPointerMove = performance.now();
+        });
+
+        window.addEventListener("pointerleave", () => {
+          state.mouse.x = state.frame.width * 0.5;
+          state.mouse.y = state.frame.height * 0.5;
+          state.lastPointerMove = performance.now() - SCENE_CONFIG.motion.settleMs;
+        });
+
+        window.addEventListener("resize", () => {
+          state.viewport.width = window.innerWidth;
+          state.viewport.height = window.innerHeight;
+          layoutScene();
+          renderNow();
+        });
+
+        window.addEventListener("keydown", async (event) => {
+          if (event.key.toLowerCase() !== "f") {
+            return;
+          }
+          if (document.fullscreenElement) {
+            await document.exitFullscreen();
+          } else {
+            await document.documentElement.requestFullscreen();
+          }
+        });
+
+        document.addEventListener("fullscreenchange", () => {
+          state.viewport.width = window.innerWidth;
+          state.viewport.height = window.innerHeight;
+          layoutScene();
+          renderNow();
+        });
+
+        runtime.leftBtn.addEventListener("click", () => {
+          setCameraPreset({
+            zoom: SCENE_CONFIG.motion.sideViewZoom,
+            sourceX: SCENE_CONFIG.source.width * 0.5,
+            sourceY: SCENE_CONFIG.source.height * 0.565,
+            angleSourceX: SCENE_CONFIG.motion.leftTargetX,
+            angleSourceY: SCENE_CONFIG.source.height * 0.58,
+            fadeAlpha: 0,
+          });
+        });
+
+        runtime.rightBtn.addEventListener("click", () => {
+          setCameraPreset({
+            zoom: SCENE_CONFIG.motion.sideViewZoom,
+            sourceX: SCENE_CONFIG.source.width * 0.5,
+            sourceY: SCENE_CONFIG.source.height * 0.565,
+            angleSourceX: SCENE_CONFIG.motion.rightTargetX,
+            angleSourceY: SCENE_CONFIG.source.height * 0.58,
+            fadeAlpha: 0,
+          });
+        });
+
+        runtime.farBtn.addEventListener("click", () => {
+          setCameraPreset({
+            zoom: SCENE_CONFIG.motion.farFlyZoom,
+            sourceX: SCENE_CONFIG.motion.farTargetX,
+            sourceY: SCENE_CONFIG.motion.farTargetY,
+            fadeAlpha: SCENE_CONFIG.motion.farFadeAlpha,
+          });
+        });
+
+        runtime.approachBtn.addEventListener("click", () => {
+          setCameraPreset({
+            zoom: SCENE_CONFIG.motion.cameraApproachZoom,
+            sourceX: SCENE_CONFIG.source.width * 0.5,
+            sourceY: SCENE_CONFIG.source.height * 0.56,
+            fadeAlpha: 0,
+          });
+        });
+
+        runtime.centerBtn.addEventListener("click", () => {
+          setCameraPreset({
+            zoom: SCENE_CONFIG.motion.centerFlyZoom,
+            sourceX: SCENE_CONFIG.motion.centerTargetX,
+            sourceY: SCENE_CONFIG.motion.centerTargetY,
+            fadeAlpha: 0,
+          });
+        });
+
+        window.render_game_to_text = renderGameToText;
+        window.advanceTime = advanceTime;
+        window.sceneDebug = {
+          setMotionEnabled(enabled) {
+            state.motion.enabled = Boolean(enabled);
+          },
+          setMotionStrength(value) {
+            state.motion.strength = Math.max(0, Number(value) || 0);
+          },
+          setOffsets(x, y) {
+            state.motion.overrideX = Number.isFinite(x) ? x : null;
+            state.motion.overrideY = Number.isFinite(y) ? y : null;
+          },
+          setZoom(value) {
+            state.motion.overrideZoom = Number.isFinite(value) ? value : null;
+          },
+          resetView() {
+            setCameraPreset({
+              zoom: 1,
+              sourceX: SCENE_CONFIG.source.width * 0.5,
+              sourceY: SCENE_CONFIG.source.height * 0.5,
+              angleSourceX: SCENE_CONFIG.source.width * 0.5,
+              angleSourceY: SCENE_CONFIG.source.height * 0.5,
+              fadeAlpha: 0,
+            });
+          },
+        };
+      }
+
+      function layoutScene() {
+        const frame = computeContainFrame(
+          state.viewport.width,
+          state.viewport.height,
+          SCENE_CONFIG.presentation.aspectRatio
+        );
+
+        state.frame.left = frame.left;
+        state.frame.top = frame.top;
+        state.frame.width = frame.width;
+        state.frame.height = frame.height;
+        runtime.frameScale = frame.width / SCENE_CONFIG.source.width;
+
+        runtime.frameEl.style.left = `${frame.left}px`;
+        runtime.frameEl.style.top = `${frame.top}px`;
+        runtime.frameEl.style.width = `${frame.width}px`;
+        runtime.frameEl.style.height = `${frame.height}px`;
+
+        runtime.hintEl.style.left = `${Math.max(18, frame.left + 18)}px`;
+        runtime.hintEl.style.bottom = `${Math.max(14, state.viewport.height - frame.top - frame.height + 14)}px`;
+        runtime.controlsEl.style.right = `${Math.max(18, state.viewport.width - frame.left - frame.width + 18)}px`;
+        runtime.controlsEl.style.top = `${Math.max(18, frame.top + 18)}px`;
+
+        runtime.app.renderer.resolution = Math.min(window.devicePixelRatio || 1, 2);
+        runtime.app.renderer.resize(frame.width, frame.height);
+
+        runtime.sceneRoot.position.set(frame.width * 0.5, frame.height * 0.5);
+
+        runtime.hazeSprite.width = frame.width;
+        runtime.hazeSprite.height = frame.height * 0.5;
+        runtime.hazeSprite.position.set(0, 0);
+
+        runtime.vignetteSprite.texture = createVignetteTexture(frame.width, frame.height);
+        runtime.vignetteSprite.width = frame.width;
+        runtime.vignetteSprite.height = frame.height;
+        runtime.vignetteSprite.position.set(0, 0);
+
+        runtime.fadeSprite.width = frame.width;
+        runtime.fadeSprite.height = frame.height;
+        runtime.fadeSprite.position.set(0, 0);
+
+        for (const dust of runtime.dustSprites) {
+          if (!dust.initialized) {
+            resetDust(dust, true);
+          }
+        }
+      }
+
+      function frameLoop(now) {
+        const deltaMs = Math.min(50, now - state.lastFrameMs || 16.6667);
+        state.lastFrameMs = now;
+        tick(deltaMs);
+        renderNow();
+        runtime.frameHandle = requestAnimationFrame(frameLoop);
+      }
+
+      function tick(deltaMs) {
+        if (state.loading) {
+          return;
+        }
+
+        state.elapsed += deltaMs * 0.001;
+        state.mouse.centeredX = state.mouse.x - state.frame.width * 0.5;
+        state.mouse.centeredY = state.mouse.y - state.frame.height * 0.5;
+
+        updateMotion();
+        updateLayers();
+        updateFx(deltaMs);
+      }
+
+      function updateMotion() {
+        const cycle = (Math.PI * 2 * state.elapsed) / SCENE_CONFIG.motion.cycleSec;
+        const timeSinceMove = performance.now() - state.lastPointerMove;
+        const influenceTarget = timeSinceMove < SCENE_CONFIG.motion.settleMs ? SCENE_CONFIG.motion.mouseBlend : 0.006;
+        state.mouseInfluence += (influenceTarget - state.mouseInfluence) * 0.05;
+
+        const normX = state.mouse.centeredX / Math.max(1, state.frame.width * 0.5);
+        const normY = state.mouse.centeredY / Math.max(1, state.frame.height * 0.5);
+
+        const autoX = Math.sin(cycle * 0.34 + 0.6) * SCENE_CONFIG.motion.baseSwayX;
+        const autoY = Math.sin(cycle * 0.28 + 0.25) * SCENE_CONFIG.motion.baseSwayY;
+        const autoZoom = Math.sin(cycle * 0.41 + 0.9) * SCENE_CONFIG.motion.zoomAmplitude;
+
+        const targetX = state.motion.enabled
+          ? (state.motion.overrideX ?? autoX + normX * 12 * state.mouseInfluence) * state.motion.strength
+          : 0;
+        const targetY = state.motion.enabled
+          ? (state.motion.overrideY ?? autoY + normY * 8 * state.mouseInfluence) * state.motion.strength
+          : 0;
+        const targetZoom = state.motion.enabled
+          ? (state.motion.overrideZoom ?? autoZoom) * state.motion.strength
+          : 0;
+        const targetYaw = state.motion.enabled
+          ? ((state.angleView.x - SCENE_CONFIG.source.width * 0.5) / (SCENE_CONFIG.source.width * 0.5)) *
+              SCENE_CONFIG.motion.angleYawAmplitude
+          : 0;
+        const targetPitch = state.motion.enabled
+          ? ((state.angleView.y - SCENE_CONFIG.source.height * 0.5) / (SCENE_CONFIG.source.height * 0.5)) *
+              SCENE_CONFIG.motion.anglePitchAmplitude
+          : 0;
+
+        state.motion.x += (targetX - state.motion.x) * 0.05;
+        state.motion.y += (targetY - state.motion.y) * 0.05;
+        state.motion.zoom += (targetZoom - state.motion.zoom) * 0.04;
+        state.motion.yaw += (targetYaw - state.motion.yaw) * 0.055;
+        state.motion.pitch += (targetPitch - state.motion.pitch) * 0.055;
+
+        state.cameraView.x += (state.cameraView.targetX - state.cameraView.x) * 0.06;
+        state.cameraView.y += (state.cameraView.targetY - state.cameraView.y) * 0.06;
+        state.cameraView.zoom += (state.cameraView.targetZoom - state.cameraView.zoom) * 0.06;
+        state.angleView.x += (state.angleView.targetX - state.angleView.x) * 0.07;
+        state.angleView.y += (state.angleView.targetY - state.angleView.y) * 0.07;
+        state.fade.alpha += (state.fade.targetAlpha - state.fade.alpha) * 0.05;
+      }
+
+      function updateLayers() {
+        const sceneCenterX = SCENE_CONFIG.source.width * 0.5;
+        const sceneCenterY = SCENE_CONFIG.source.height * 0.5;
+        const effectiveCameraX = state.cameraView.x + state.motion.x * 1.35;
+        const effectiveCameraY = state.cameraView.y + state.motion.y * 1.8;
+        const viewLeanX = (effectiveCameraX - sceneCenterX) / (SCENE_CONFIG.source.width * 0.5);
+        const viewLeanY = (effectiveCameraY - sceneCenterY) / (SCENE_CONFIG.source.height * 0.5);
+        runtime.sceneRoot.pivot.set(effectiveCameraX, effectiveCameraY);
+        runtime.sceneRoot.scale.set(runtime.frameScale * state.cameraView.zoom);
+        const cameraBiasX = sceneCenterX - effectiveCameraX;
+        const cameraBiasY = sceneCenterY - effectiveCameraY;
+        const angleLeanX = (state.angleView.x - sceneCenterX) / (SCENE_CONFIG.source.width * 0.5);
+        const angleLeanY = (state.angleView.y - sceneCenterY) / (SCENE_CONFIG.source.height * 0.5);
+
+        for (const layer of runtime.layers) {
+          const { config, wrapper, sprite } = layer;
+          const offsetX =
+            cameraBiasX * config.depth * 0.12 +
+            state.motion.x * config.driftX * 0.05 +
+            angleLeanX * config.depth * 18;
+          const offsetY =
+            cameraBiasY * config.depth * 0.14 +
+            state.motion.y * config.driftY * 0.08 +
+            angleLeanY * config.depth * 12;
+          const scale = 1 + state.motion.zoom * config.zoom;
+          const anchorX = config.x + config.width * 0.5;
+          const anchorY = config.y + config.height * 0.5;
+          const depthWeight = 0.18 + config.depth * 1.08;
+          const horizNorm = (anchorX - sceneCenterX) / (SCENE_CONFIG.source.width * 0.5);
+          const vertNorm = (anchorY - sceneCenterY) / (SCENE_CONFIG.source.height * 0.5);
+          const yawShear = -state.motion.yaw * depthWeight * (1.05 + Math.abs(horizNorm) * 0.65);
+          const pitchShear = state.motion.pitch * depthWeight * (0.82 + Math.abs(vertNorm) * 0.34);
+
+          sprite.skew.y = yawShear;
+          sprite.skew.x = pitchShear;
+          sprite.rotation = state.motion.yaw * horizNorm * depthWeight * 0.06;
+          sprite.scale.set(
+            1 - Math.abs(state.motion.yaw) * depthWeight * 0.56,
+            1 + Math.abs(state.motion.pitch) * depthWeight * 0.2 + Math.abs(state.motion.yaw) * depthWeight * 0.11
+          );
+          sprite.position.set(
+            state.motion.yaw * horizNorm * depthWeight * 34,
+            state.motion.pitch * vertNorm * depthWeight * 16
+          );
+
+          wrapper.position.set(anchorX + offsetX, anchorY + offsetY);
+          wrapper.scale.set(scale);
+        }
+      }
+
+      function updateFx(deltaMs) {
+        runtime.hazeSprite.alpha = SCENE_CONFIG.fx.hazeAlpha;
+        runtime.fadeSprite.alpha = state.fade.alpha;
+
+        for (const dust of runtime.dustSprites) {
+          dust.y -= dust.speed * deltaMs * 0.05;
+          dust.x += (dust.drift - state.motion.x * 0.004) * deltaMs * 0.05;
+          dust.alpha = dust.baseAlpha + Math.sin(state.elapsed * 0.8 + dust.phase) * 0.04;
+          if (dust.y < -20 || dust.x < -32 || dust.x > state.frame.width + 32) {
+            resetDust(dust);
+          }
+        }
+      }
+
+      function resetDust(sprite, initial = false) {
+        sprite.initialized = true;
+        sprite.speed = 0.22 + Math.random() * 0.4;
+        sprite.drift = (Math.random() - 0.5) * 0.32;
+        sprite.phase = Math.random() * Math.PI * 2;
+        sprite.baseAlpha = 0.05 + Math.random() * 0.08;
+        sprite.scale.set(0.12 + Math.random() * 0.2);
+        sprite.x = Math.random() * state.frame.width;
+        sprite.y = initial ? Math.random() * state.frame.height : state.frame.height + 24 + Math.random() * 80;
+      }
+
+      function renderNow() {
+        runtime.app.renderer.render(runtime.app.stage);
+      }
+
+      function advanceTime(ms) {
+        if (state.loading) {
+          return;
+        }
+        const steps = Math.max(1, Math.round(ms / (1000 / 60)));
+        for (let index = 0; index < steps; index += 1) {
+          tick(1000 / 60);
+        }
+        renderNow();
+      }
+
+      function renderGameToText() {
+        return JSON.stringify({
+          mode: state.loading ? "loading" : "ready",
+          viewport: {
+            width: Math.round(state.viewport.width),
+            height: Math.round(state.viewport.height),
+          },
+          frame: {
+            left: Math.round(state.frame.left),
+            top: Math.round(state.frame.top),
+            width: Math.round(state.frame.width),
+            height: Math.round(state.frame.height),
+            aspectRatio: Number((state.frame.width / Math.max(1, state.frame.height)).toFixed(4)),
+          },
+          motion: {
+            enabled: state.motion.enabled,
+            strength: Number(state.motion.strength.toFixed(3)),
+            x: Number(state.motion.x.toFixed(3)),
+            y: Number(state.motion.y.toFixed(3)),
+            zoom: Number(state.motion.zoom.toFixed(4)),
+            yaw: Number(state.motion.yaw.toFixed(4)),
+            pitch: Number(state.motion.pitch.toFixed(4)),
+            mouseInfluence: Number(state.mouseInfluence.toFixed(4)),
+          },
+          cameraView: {
+            x: Number(state.cameraView.x.toFixed(2)),
+            y: Number(state.cameraView.y.toFixed(2)),
+            zoom: Number(state.cameraView.zoom.toFixed(4)),
+            targetX: Number(state.cameraView.targetX.toFixed(2)),
+            targetY: Number(state.cameraView.targetY.toFixed(2)),
+            targetZoom: Number(state.cameraView.targetZoom.toFixed(4)),
+          },
+          angleView: {
+            x: Number(state.angleView.x.toFixed(2)),
+            y: Number(state.angleView.y.toFixed(2)),
+            targetX: Number(state.angleView.targetX.toFixed(2)),
+            targetY: Number(state.angleView.targetY.toFixed(2)),
+          },
+          fade: {
+            alpha: Number(state.fade.alpha.toFixed(4)),
+            targetAlpha: Number(state.fade.targetAlpha.toFixed(4)),
+          },
+          layers: runtime.layers.map(({ config, wrapper, sprite }) => ({
+            id: config.id,
+            depth: config.depth,
+            position: {
+              x: Number(wrapper.x.toFixed(2)),
+              y: Number(wrapper.y.toFixed(2)),
+            },
+            scale: Number(wrapper.scale.x.toFixed(4)),
+            assetScale: {
+              x: Number(sprite.scale.x.toFixed(4)),
+              y: Number(sprite.scale.y.toFixed(4)),
+            },
+            skew: {
+              x: Number(sprite.skew.x.toFixed(4)),
+              y: Number(sprite.skew.y.toFixed(4)),
+            },
+            rotation: Number(sprite.rotation.toFixed(4)),
+          })),
+          fx: {
+            dust: runtime.dustSprites.length,
+            hazeAlpha: Number(runtime.hazeSprite.alpha.toFixed(3)),
+          },
+        });
+      }
+
+      function computeContainFrame(viewportWidth, viewportHeight, aspectRatio) {
+        const widthLimitedHeight = viewportWidth / aspectRatio;
+        const useWidthLimited = widthLimitedHeight <= viewportHeight;
+        const width = Math.round(useWidthLimited ? viewportWidth : viewportHeight * aspectRatio);
+        const height = Math.round(useWidthLimited ? widthLimitedHeight : viewportHeight);
+        return {
+          left: Math.round((viewportWidth - width) * 0.5),
+          top: Math.round((viewportHeight - height) * 0.5),
+          width,
+          height,
+        };
+      }
+
+      function createDustTexture() {
+        const canvas = document.createElement("canvas");
+        canvas.width = 32;
+        canvas.height = 32;
+        const context = canvas.getContext("2d");
+        const gradient = context.createRadialGradient(16, 16, 0, 16, 16, 16);
+        gradient.addColorStop(0, "rgba(255,255,255,0.96)");
+        gradient.addColorStop(0.4, "rgba(234,238,221,0.35)");
+        gradient.addColorStop(1, "rgba(255,255,255,0)");
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, 32, 32);
+        return PIXI.Texture.from(canvas);
+      }
+
+      function createVignetteTexture(width, height) {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d");
+        const gradient = context.createRadialGradient(
+          width * 0.5,
+          height * 0.46,
+          width * 0.18,
+          width * 0.5,
+          height * 0.5,
+          width * 0.72
+        );
+        gradient.addColorStop(0, "rgba(0,0,0,0)");
+        gradient.addColorStop(0.66, "rgba(0,0,0,0.08)");
+        gradient.addColorStop(1, `rgba(0,0,0,${SCENE_CONFIG.fx.vignetteAlpha})`);
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, width, height);
+        return PIXI.Texture.from(canvas);
+      }
+
+      function setCameraPreset({ zoom, sourceX, sourceY, angleSourceX = sourceX, angleSourceY = sourceY, fadeAlpha = 0 }) {
+        state.cameraView.targetZoom = zoom;
+        state.cameraView.targetX = sourceX;
+        state.cameraView.targetY = sourceY;
+        state.angleView.targetX = angleSourceX;
+        state.angleView.targetY = angleSourceY;
+        state.fade.targetAlpha = fadeAlpha;
+      }
+    </script>
+  </body>
+</html>

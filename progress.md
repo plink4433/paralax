@@ -1,0 +1,171 @@
+Original prompt: Создать интерактивный параллакс-экран для веб-игры в жанре point-and-click / визуальная новелла на PixiJS v7 + GSAP 3 в одном HTML-файле, используя уже существующие PNG-слои барака, с mouse parallax, idle sway, атмосферными эффектами и кликабельными дверями.
+
+2026-04-14
+- Started implementation from scratch because the repo only contained four PNG layers.
+- Chosen runtime fit for the existing 5504x3072 assets instead of pre-resizing them.
+- Planned one-file `index.html` with PixiJS scene graph, semantic layer mapping, procedural FX, and door hotspots.
+- Implemented the screen in `index.html` with PixiJS v7 + GSAP 3, including runtime asset fit, parallax update loop, branch sway, lamp glows, dust, fog, vignette, color grade, door hotspots, fullscreen toggle, and test hooks.
+- Switched foreground layers from `SCREEN` to normal alpha compositing after browser verification, because the shipped PNGs already contain true transparency and looked washed out with additive blending.
+- Added `preserveDrawingBuffer: true` so WebGL canvas screenshots work in headless verification.
+- Verified the static render visually using `output/web-game/shot-0.png`.
+- Verified parallax response using `output/web-game-parallax/state-0.json`, which showed progressively larger offsets for deeper foreground layers.
+- Verified all four door hotspots and callbacks in Playwright:
+  - `wonder_hall`
+  - `quark_storage`
+  - `forgotten_maps`
+  - `strange_phenomena`
+- Verified resize behavior by changing the viewport to `1600x900` and confirming the `wonder_hall` hotspot still hovered and clicked correctly.
+- Captured hover overlay reference in `output/playwright/hover-door.png`.
+
+2026-04-14
+- Reworked the scene from mouse-dependent parallax into an always-on autonomous depth system.
+- Added an autopilot motion driver with Lissajous-style `autoLook`, `autoZoom`, decaying `mouseInfluence`, and per-layer motion weights.
+- Expanded layer config with `autoWeightX`, `autoWeightY`, `breathWeight`, `phase`, `tiltWeight`, and `zoomWeight`.
+- Added floor light band and contact-shadow haze so depth is supported by lighting, not only by translation.
+- Split dust into far and near groups so the air itself now has depth separation.
+- Bound the hotspot root to the room layer transform so click zones stay aligned while the scene breathes.
+- Exposed debug controls for the new mode:
+  - `window.sceneDebug.setAutopilot(enabled)`
+  - `window.sceneDebug.setAutopilotStrength(value)`
+- Extended `render_game_to_text()` with `autopilotEnabled`, `autoLook`, `autoZoom`, `mouseInfluence`, and per-layer scale/rotation/offset diagnostics.
+- Verified autonomous motion over 5 seconds with no mouse input:
+  - `output/web-game-auto/shot-0.png`
+  - `output/web-game-auto/state-0.json`
+- Verified that mouse movement adds bias on top of existing motion instead of creating depth from zero.
+- Re-verified all four door hotspots and callbacks after the autonomous transform changes.
+- Re-verified resize behavior at `1600x900`; `wonder_hall` still hovered and clicked correctly.
+
+2026-04-14
+- Replaced the autonomous layer-drift approach with a mesh-based faux perspective pass in `index.html`.
+- Switched scene architecture from semantic layer containers to `SCREEN_CONFIG.planes` + `SCREEN_CONFIG.camera`, using PixiJS `SimplePlane` meshes cut from the existing four master PNGs.
+- Removed all door interactivity from this iteration:
+  - no hotspots
+  - no `window.onDoorSelect`
+  - doors are now purely visual elements on the wall plane
+- Split the room into depth planes:
+  - `ceilingBanner`
+  - `backWall`
+  - `floor`
+  - `leftStatueCluster`
+  - `rightStatueCluster`
+  - `leftForegroundCluster`
+  - `rightForegroundCluster`
+  - `branchesNear`
+- Added a unified faux camera rig with low-amplitude `yaw`, `pitch`, and `dolly` so the whole room deforms as one space instead of layers drifting independently.
+- Kept atmosphere, but bound it to the projected scene:
+  - lamp glows project onto the wall plane
+  - floor light band projects onto the floor plane
+  - contact shadows project onto the floor plane
+  - fog and dust remain screen-space ambience
+- Restored missing dust initialization helper `resetDustSprite()` after the first mesh build failed at runtime.
+- Verified clean startup with no browser console errors:
+  - `output/web-game-mesh/shot-0.png`
+  - `output/web-game-mesh/state-0.json`
+- Verified a second long-running mesh render pass:
+  - `output/web-game-mesh-bias/shot-0.png`
+  - `output/web-game-mesh-bias/state-0.json`
+- Current caveat:
+  - this is a faux-perspective approximation from 4 flat source paintings, not true geometry
+  - it looks more coherent than the previous “breathing layers”, but if stronger viewpoint change is needed, the next honest step is new asset separation or depth-assisted artwork rather than more transform tricks
+
+2026-04-14
+- Pivoted away from the Pixi-only mesh warp and rebuilt the scene as a hybrid `Three.js + PixiJS` renderer in `index.html`.
+- Generated a derived authoring asset pack in `/assets` from the original four PNGs:
+  - `room_wall.png`
+  - `room_floor.png`
+  - `room_ceiling.png`
+  - `branches_near.png`
+  - `left_statue_cluster.png`
+  - `right_statue_cluster.png`
+  - `left_foreground_cluster.png`
+  - `right_foreground_cluster.png`
+  - `room_depth_reference.png`
+- Three.js now owns the room shell and cutout cards:
+  - vertical wall plane
+  - tilted floor plane
+  - ceiling plane
+  - prop cards at real `z` depths
+- PixiJS now acts as a transparent atmospheric overlay only:
+  - lamp glows projected from Three world points
+  - floor halo projected from a floor point
+  - fog
+  - dust
+  - vignette
+- Exposed hybrid debug/runtime hooks through:
+  - `window.render_game_to_text()`
+  - `window.advanceTime(ms)`
+  - `window.sceneDebug`
+- Added explicit per-card depth config and anchor-driven card placement so cutout PNGs with large transparent margins can still be positioned meaningfully in 3D.
+- Verified clean startup with no browser console errors:
+  - `output/web-game-hybrid/shot-0.png`
+  - `output/web-game-hybrid/state-0.json`
+- Verified mouse bias still slightly shifts the camera without turning the room into a layer drift:
+  - `output/web-game-hybrid-bias/shot-0.png`
+  - `output/web-game-hybrid-bias/state-0.json`
+- Current caveat:
+  - the hybrid renderer already reads more like a camera in space than the old warp version
+  - but the foreground cutouts are still only cropped from the original paint layers, so composition and coverage at the screen edges are not yet “final art” quality
+  - if this direction is kept, the next valuable step is not more math but tighter manual cutouts / repaint for the near props and top branches
+- Adjusted `branches_near` overlay composition after visual review:
+  - increased overlay width factor so the corner branches descend deeper into frame
+  - moved the overlay lower from the very top edge
+  - switched height calculation to the actual loaded texture ratio instead of a hardcoded constant
+  - reduced the feeling of the branches sliding away by making their camera-follow drift explicit in config
+- Reworked `branches_near` again after it still failed to read in the composed frame:
+  - stopped treating it as a single wide Pixi banner
+  - moved it to a dedicated foreground DOM layer above the canvases
+  - split the presentation into left/right corner panels so the empty center of the source PNG no longer wastes most of the visible area
+  - added CSS defaults so the branch frame is visible even before runtime layout tweaks apply
+- Added a fixed `16:9` presentation frame for the whole scene:
+  - the rendered scene now letterboxes/pillarboxes into a centered contain-fit frame
+  - everything outside that frame is plain black background
+  - Three camera, Pixi overlay, projected effects, mouse math, and atmospheric particles now use frame-local coordinates instead of raw window size
+  - verified resize behavior with full-page screenshots at `1280x720`, `1200x900`, and `1600x700`
+- Reduced camera aggressiveness and added shell overscan after animation revealed cutout edges:
+  - lowered `yaw`, `pitch`, `dolly`, and mouse bias amplitudes
+  - widened wall/floor/ceiling planes beyond the exact art width so they do not end exactly at the visible frame edges
+  - softened branch follow motion to keep the near frame from exposing its cut boundaries
+  - re-verified calm animation snapshots and a `1200x900` resize pass
+- User chose the “quality path” instead of further camera tricks:
+  - documented a dedicated foreground/depth asset brief in `foreground_pack_spec.md`
+  - the next meaningful improvement should come from new near-frame and foreground cutouts, not stronger scene math
+- User supplied a Figma-separated outdoor layer pack, and the scene was rebuilt around it:
+  - replaced the old indoor hybrid scene with a new single-canvas Pixi outdoor screen
+  - mapped the exported Figma layers into a depth stack using their original frame positions and sizes
+  - kept the centered `16:9` presentation frame and rebuilt the motion system around the new asset set
+  - verified clean runtime with no page errors using a direct Playwright check
+  - verified base render in `output/web-game-outdoor/shot-0.png`
+  - verified resize at `1200x900`, yielding a centered `1200x675` frame in `output/web-game-outdoor-resize.png`
+- Added explicit camera controls and reduced the artificial “rocking” feel:
+  - removed the upper white haze overlay by setting scene haze to zero
+  - changed ambient motion from noticeable lateral sway to a much calmer breathing drift
+  - added two UI buttons: a softer scene approach and a stronger center fly-in
+  - verified distinct button states in `outdoor-base-fixed-2.png`, `outdoor-approach-2.png`, and `outdoor-center-2.png`
+- Reworked the camera controls so they behave more like a viewport camera and less like per-layer collapse:
+  - moved global focus and zoom into `sceneRoot` pivot/scale instead of pushing every layer toward one point
+  - added `Вид слева`, `Вид справа`, and `Вдаль`
+  - `Вдаль` now pushes toward the road and fades the scene toward black via a dedicated overlay instead of only zooming
+  - verified the new states in `outdoor-left-camera.png`, `outdoor-right-camera.png`, and `outdoor-far-camera.png`
+2026-04-15
+- Shifted the outdoor scene further from simple camera pan toward angle-based distortion:
+  - reduced ambient sway and mouse bias so lateral movement no longer dominates the effect
+  - increased explicit `yaw` / `pitch` amplitudes derived from camera target position
+  - added per-layer shear, squash, and micro-rotation on the actual sprites, weighted by layer depth and screen position
+  - kept the global `sceneRoot` camera framing, but moved more of the “view angle” sensation into asset distortion instead of raw translation
+- Extended `render_game_to_text()` with per-layer `assetScale`, `skew`, and `rotation` so the faux-angle pass is debuggable from state output, not only by eye
+- Verified clean runtime with no browser console errors and captured the updated angle pass:
+  - `output/outdoor-base-angle-v2.png`
+  - `output/outdoor-left-angle-v2.png`
+  - `output/outdoor-right-angle-v2.png`
+  - `output/outdoor-angle-state-v2.json`
+- Current caveat:
+  - this now reads more like “camera angle plus layer distortion” than a plain pan
+  - but because the scene is still built from flat cutout PNGs, there is a ceiling: stronger perspective will eventually look like bent cardboard rather than true 3D
+- Fixed the side-view edge exposure after user feedback:
+  - separated `cameraView` from `angleView`
+  - side buttons now keep the framed scene almost centered while the faux-angle comes from per-asset distortion
+  - reduced root pan contribution and increased sprite-level shear/squash contribution
+  - re-verified `Вид слева` and `Вид справа` with no visible cut-off edge in:
+    - `output/outdoor-left-angle-v3.png`
+    - `output/outdoor-right-angle-v3.png`
+    - `output/outdoor-angle-state-v3.json`
